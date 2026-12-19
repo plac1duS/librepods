@@ -1,5 +1,9 @@
 # LibrePods Pro 3 测试版
 
+**[下载 Android 测试版 APK（58.7 MiB）](https://github.com/plac1duS/librepods/releases/download/v1.0.10-pro3.1/LibrePods-Pro3-test.apk)** · [版本说明与 SHA-256 校验值](https://github.com/plac1duS/librepods/releases/tag/v1.0.10-pro3.1)
+
+适用于 **Android 13 及以上**。这是独立包名的 Debug 测试版，可与原版并存。建议同一时间只运行一个版本。
+
 从充电盒里取出 AirPods Pro 3，手机显示已连接，**心率却测不到、头部预览不动，或锁屏通知偶尔不播报**？这个 Android 分支针对这些问题改进了重连和重试机制，还支持只朗读指定应用的通知。
 
 基于 [beidaoc/librepods 的 v1.0.10 代码](https://github.com/beidaoc/librepods/tree/cbc407c209bfb7763c68104788b35bd8702d75ea) 修改，属于非官方测试版。
