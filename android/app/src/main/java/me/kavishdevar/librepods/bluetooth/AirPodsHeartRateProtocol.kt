@@ -74,15 +74,18 @@ class AirPodsHeartRateProtocol {
 
     /** Starts a new sampling attempt without discarding metadata learned for this connection. */
     @Synchronized
-    fun prepareSamplingSession(): HeartRateServiceResolution {
-        pending = ByteArray(0)
+    fun prepareSamplingSession(newRequest: Boolean = false): HeartRateServiceResolution {
+        // Pending bytes belong to the socket, which also carries motion and service discovery.
+        // Only disconnecting the socket should discard a partial frame.
+        if (newRequest) fallbackServiceIndex = 0
         nextSequence = INITIAL_SEQUENCE
         activeSessionService = resolvedServiceForNextAttempt()
         return currentServiceResolution()
     }
 
     /**
-     * Tries the legacy iOS 26 service only after the verified iOS 27 service produced no samples.
+     * Alternate unconfirmed services. A timeout while the buds are being fitted does not rule
+     * out the preferred service for the rest of the connection.
      * Metadata or a previously validated sample always wins over this fallback order.
      */
     @Synchronized
@@ -90,8 +93,8 @@ class AirPodsHeartRateProtocol {
         if (confirmedHeartRateService == null && discoveredHeartRateService == null) {
             val current = activeSessionService
             val currentIndex = HEART_RATE_SERVICE_FALLBACKS.indexOf(current)
-            if (currentIndex >= 0 && currentIndex < HEART_RATE_SERVICE_FALLBACKS.lastIndex) {
-                fallbackServiceIndex = currentIndex + 1
+            if (currentIndex >= 0) {
+                fallbackServiceIndex = (currentIndex + 1) % HEART_RATE_SERVICE_FALLBACKS.size
             }
         }
         activeSessionService = null
@@ -136,6 +139,7 @@ class AirPodsHeartRateProtocol {
      * Builds the HRM feature report. A zero interval stops heart-rate sampling; a positive value
      * is expressed in microseconds.
      */
+    @Synchronized
     fun createSamplingPacket(intervalMicros: Int): ByteArray =
         createServiceSettingPacket(
             requireNotNull(activeSessionService ?: resolvedServiceForNextAttempt()) {
@@ -149,6 +153,7 @@ class AirPodsHeartRateProtocol {
      * Apple starts HRM together with DEVMOTION6. The order and values below were independently
      * recovered from the iOS 27 DataRelay HID writes made during a successful workout session.
      */
+    @Synchronized
     fun createStartPackets(
         heartRateIntervalMicros: Int = 1_000_000,
         motionIntervalMicros: Int = 20_000
@@ -392,9 +397,9 @@ class AirPodsHeartRateProtocol {
     private fun resolvedServiceForNextAttempt(): Int? =
         confirmedHeartRateService?.takeUnless(explicitlyNonHeartRateServices::contains)
             ?: discoveredHeartRateService?.takeUnless(explicitlyNonHeartRateServices::contains)
-            ?: HEART_RATE_SERVICE_FALLBACKS
-                .drop(fallbackServiceIndex)
-                .firstOrNull { it !in explicitlyNonHeartRateServices }
+            ?: HEART_RATE_SERVICE_FALLBACKS[fallbackServiceIndex]
+                .takeUnless(explicitlyNonHeartRateServices::contains)
+            ?: HEART_RATE_SERVICE_FALLBACKS.firstOrNull { it !in explicitlyNonHeartRateServices }
 
     private fun resolutionSource(service: Int?): HeartRateServiceResolution.Source = when {
         service == null -> HeartRateServiceResolution.Source.UNAVAILABLE

@@ -45,6 +45,7 @@ object HeadTracking {
     private var lastDiagnosticsLogNanos = 0L
     private var lastRecenterState = SpatialRecenterState.LOCKED
 
+    @Synchronized
     fun processPacket(packet: ByteArray): HeadPose? {
         if (packet.size < 55) return null
 
@@ -88,6 +89,7 @@ object HeadTracking {
         return (b2.toInt() shl 8) or (b1.toInt() and 0xFF)
     }
 
+    @Synchronized
     fun reset() {
         poseProcessor.reset()
         lastDiagnosticsLogNanos = 0L

@@ -2,6 +2,7 @@ package me.kavishdevar.librepods.keepbridge
 
 import android.content.Context
 import android.content.Intent
+import me.kavishdevar.librepods.BuildConfig
 import me.kavishdevar.librepods.bluetooth.AirPodsHeartRateSample
 
 /**
@@ -11,9 +12,9 @@ import me.kavishdevar.librepods.bluetooth.AirPodsHeartRateSample
 object KeepHeartRateBridge {
     const val KEEP_PACKAGE = "com.gotokeep.keep"
     const val ACTION_STATE =
-        "me.kavishdevar.librepods.action.KEEP_HEART_RATE_STATE"
+        BuildConfig.APPLICATION_ID + ".action.KEEP_HEART_RATE_STATE"
     const val PERMISSION =
-        "me.kavishdevar.librepods.permission.HEART_RATE_BRIDGE"
+        BuildConfig.APPLICATION_ID + ".permission.HEART_RATE_BRIDGE"
 
     const val EXTRA_ENABLED = "enabled"
     const val EXTRA_STREAMING = "streaming"

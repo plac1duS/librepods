@@ -14,8 +14,12 @@ import kotlinx.coroutines.launch
 import me.kavishdevar.librepods.BuildConfig
 import me.kavishdevar.librepods.PREFERENCE_HIDE_FROM_RECENTS
 import me.kavishdevar.librepods.billing.BillingManager
+import me.kavishdevar.librepods.bluetooth.LocalBluetoothAddress
 import me.kavishdevar.librepods.data.XposedRemotePrefProvider
+import me.kavishdevar.librepods.notifications.AnnouncementAppFilter
+import me.kavishdevar.librepods.notifications.AnnouncementAppPreferences
 import me.kavishdevar.librepods.services.NotificationAnnouncementService
+import me.kavishdevar.librepods.services.ServiceManager
 import me.kavishdevar.librepods.utils.RootSpatialAudioController
 import me.kavishdevar.librepods.utils.SpatialAudioMode
 import kotlin.math.roundToInt
@@ -51,6 +55,8 @@ data class AppSettingsUiState(
     val showIslandPopup: Boolean = true,
     val timeUntilFOSSPremiumExpiry: Long = 0L,
     val notificationAnnouncementsEnabled: Boolean = false,
+    val announcementAppFilter: AnnouncementAppFilter = AnnouncementAppFilter(),
+    val hasLocalBluetoothAddress: Boolean = false,
     val hideFromRecents: Boolean = false,
     val m3eEnabled: Boolean = false
 )
@@ -68,6 +74,8 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
         when (key) {
             "connection_successful" ->
                 _uiState.update { it.copy(connectionSuccessful = sharedPref.getBoolean(key, false)) }
+            LocalBluetoothAddress.PREFERENCE_KEY, "mac_address" ->
+                _uiState.update { it.copy(hasLocalBluetoothAddress = localBluetoothAddress().isNotEmpty()) }
             SpatialAudioMode.PREFERENCE_KEY, "spatial_audio_enabled", null ->
                 _uiState.update {
                     it.copy(spatialAudioMode = SpatialAudioMode.fromPreferences(sharedPref))
@@ -183,6 +191,8 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
                     NotificationAnnouncementService.PREFERENCE_ENABLED,
                     false
                 ),
+                announcementAppFilter = AnnouncementAppPreferences.read(sharedPreferences),
+                hasLocalBluetoothAddress = localBluetoothAddress().isNotEmpty(),
                 hideFromRecents = sharedPreferences.getBoolean(
                     PREFERENCE_HIDE_FROM_RECENTS,
                     false
@@ -203,6 +213,31 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
         }
         _uiState.update { it.copy(notificationAnnouncementsEnabled = enabled) }
         if (enabled) NotificationAnnouncementService.resumeIfEnabled(getApplication())
+    }
+
+    fun setAnnouncementAppFilter(filter: AnnouncementAppFilter) {
+        AnnouncementAppPreferences.write(sharedPreferences, filter)
+        _uiState.update { it.copy(announcementAppFilter = filter) }
+    }
+
+    private fun normalizePhoneAddress(value: String?): String {
+        val savedAirPods = sharedPreferences.getString("mac_address", null)
+        val address = LocalBluetoothAddress.normalize(value, savedAirPods)
+        val connectedAirPods = ServiceManager.getService()?.device?.address
+        return address.takeUnless { it.equals(connectedAirPods, ignoreCase = true) }.orEmpty()
+    }
+
+    fun localBluetoothAddress(): String =
+        normalizePhoneAddress(sharedPreferences.getString(LocalBluetoothAddress.PREFERENCE_KEY, null))
+
+    fun saveLocalBluetoothAddress(value: String): Boolean {
+        val address = normalizePhoneAddress(value)
+        if (value.isNotBlank() && address.isEmpty()) return false
+        sharedPreferences.edit {
+            if (address.isEmpty()) remove(LocalBluetoothAddress.PREFERENCE_KEY)
+            else putString(LocalBluetoothAddress.PREFERENCE_KEY, address)
+        }
+        return true
     }
 
     fun setHideFromRecents(enabled: Boolean) {
@@ -282,6 +317,14 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
 
     fun setSpatialAudioMode(mode: SpatialAudioMode) {
         if (_uiState.value.spatialAudioBusy) return
+        // Re-selecting the same preference won't trigger a preference change.
+        // Applying FIXED here would silently turn off a running head tracker.
+        if (mode == SpatialAudioMode.HEAD_TRACKED &&
+            SpatialAudioMode.fromPreferences(sharedPreferences) == mode
+        ) {
+            ServiceManager.getService()?.refreshSpatialAudioTracking()
+            return
+        }
         _uiState.update { it.copy(spatialAudioBusy = true, spatialAudioError = null) }
         viewModelScope.launch(Dispatchers.IO) {
             // Until local AirPods playback and AACP are both ready, the

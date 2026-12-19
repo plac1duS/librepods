@@ -60,6 +60,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,6 +89,8 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import me.kavishdevar.librepods.BuildConfig
 import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.presentation.components.AppInfoCard
+import me.kavishdevar.librepods.presentation.components.AnnouncementAppDialog
+import me.kavishdevar.librepods.presentation.components.announcementAppSummary
 import me.kavishdevar.librepods.presentation.components.DeviceInfoCard
 import me.kavishdevar.librepods.presentation.components.StyledBottomSheet
 import me.kavishdevar.librepods.presentation.components.StyledButton
@@ -119,6 +122,8 @@ fun AppSettingsScreen(
     val state by viewModel.uiState.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
     val hasNotificationAccess = remember { mutableStateOf(false) }
+    val showAnnouncementApps = remember { mutableStateOf(false) }
+    var showAddressDialog by remember { mutableStateOf(false) }
 
     fun refreshNotificationAccess() {
         hasNotificationAccess.value = NotificationManagerCompat
@@ -236,6 +241,13 @@ fun AppSettingsScreen(
         val xiaomiTtsAvailable = remember {
             NotificationAnnouncementService.isXiaomiTtsAvailable(context)
         }
+        if (showAnnouncementApps.value) {
+            AnnouncementAppDialog(
+                initial = state.announcementAppFilter,
+                onSave = viewModel::setAnnouncementAppFilter,
+                onDismiss = { showAnnouncementApps.value = false }
+            )
+        }
         StyledList(
             title = stringResource(R.string.notification_announcements),
             description = stringResource(R.string.notification_announcements_description)
@@ -250,6 +262,11 @@ fun AppSettingsScreen(
                         openNotificationAccessSettings()
                     }
                 }
+            )
+            StyledListItem(
+                name = stringResource(R.string.announcement_apps),
+                description = announcementAppSummary(state.announcementAppFilter),
+                onClick = { showAnnouncementApps.value = true }
             )
             StyledListItem(
                 name = stringResource(R.string.notification_access),
@@ -272,6 +289,59 @@ fun AppSettingsScreen(
                     }
                 ),
                 enabled = false
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        StyledList {
+            StyledListItem(
+                name = stringResource(R.string.local_bluetooth_address),
+                description = stringResource(
+                    if (state.hasLocalBluetoothAddress) R.string.local_bluetooth_address_saved
+                    else R.string.local_bluetooth_address_missing
+                ),
+                onClick = { showAddressDialog = true }
+            )
+        }
+        if (showAddressDialog) {
+            var address by remember { mutableStateOf(viewModel.localBluetoothAddress()) }
+            var invalid by remember { mutableStateOf(false) }
+            AlertDialog(
+                onDismissRequest = { showAddressDialog = false },
+                title = { Text(stringResource(R.string.local_bluetooth_address)) },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Text(stringResource(R.string.local_bluetooth_address_help))
+                        OutlinedTextField(
+                            value = address,
+                            onValueChange = { address = it; invalid = false },
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Ascii,
+                                capitalization = KeyboardCapitalization.Characters
+                            ),
+                            isError = invalid,
+                            supportingText = {
+                                if (invalid) Text(stringResource(R.string.local_bluetooth_address_invalid))
+                            }
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (viewModel.saveLocalBluetoothAddress(address)) showAddressDialog = false
+                        else invalid = true
+                    }) {
+                        Text(stringResource(android.R.string.ok))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAddressDialog = false }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                }
             )
         }
 

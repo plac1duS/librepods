@@ -12,8 +12,13 @@ package me.kavishdevar.librepods.notifications
 
 data class NotificationAnnouncement(
     val conversationKey: String,
-    val spokenText: String
-)
+    val spokenText: String,
+    val sourcePackage: String,
+    val notificationKey: String,
+    val retried: Boolean = false
+) {
+    val signature: String get() = "$notificationKey\u0000$spokenText"
+}
 
 enum class NotificationAnnouncementOfferResult {
     ADDED,
@@ -54,6 +59,22 @@ class LatestNotificationAnnouncementQueue(
     fun poll(): NotificationAnnouncement? {
         val firstKey = pendingByConversation.keys.firstOrNull() ?: return null
         return pendingByConversation.remove(firstKey)
+    }
+
+    fun contains(announcement: NotificationAnnouncement): Boolean =
+        pendingByConversation[announcement.conversationKey]?.signature == announcement.signature
+
+    fun retry(announcement: NotificationAnnouncement): Boolean {
+        // Never evict or overwrite a newer message to replay one that failed.
+        if (announcement.retried || pendingByConversation.size >= maxPendingConversations ||
+            announcement.conversationKey in pendingByConversation
+        ) return false
+        offer(announcement.copy(retried = true))
+        return true
+    }
+
+    fun removeBlocked(filter: AnnouncementAppFilter) {
+        pendingByConversation.values.removeAll { !filter.allows(it.sourcePackage) }
     }
 
     fun clear() {

@@ -10,9 +10,11 @@
 
 package me.kavishdevar.librepods.milink
 
+import me.kavishdevar.librepods.BuildConfig
+
 object MiLinkAirPodsBridgeContract {
     const val MI_LINK_PACKAGE = "com.milink.service"
-    const val LIBREPODS_PACKAGE = "me.kavishdevar.librepods"
+    const val LIBREPODS_PACKAGE = BuildConfig.APPLICATION_ID
 
     const val ACTION_REQUEST_STATE = "$LIBREPODS_PACKAGE.milink.REQUEST_STATE"
     const val ACTION_STATE_CHANGED = "$LIBREPODS_PACKAGE.milink.STATE_CHANGED"

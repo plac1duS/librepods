@@ -205,6 +205,7 @@ class AirPodsViewModel(
         private set
 
     fun init(service: AirPodsService, controlRepo: ControlCommandRepository, sharedPreferences: SharedPreferences, appContext: Context) {
+        val newService = !this::service.isInitialized || this.service !== service
         this.service = service
         this.controlRepo = controlRepo
         this.sharedPreferences = sharedPreferences
@@ -222,6 +223,10 @@ class AirPodsViewModel(
         observeSharedPreferences()
         observeBilling()
         observeHeartRate()
+        // The tracking screen may have been restored before service binding.
+        if (newService && !isDemoMode && _uiState.value.headTrackingActive) {
+            service.startHeadTracking()
+        }
         if (isDemoMode) activateDemoMode()
         isReady = true
     }
@@ -654,12 +659,12 @@ class AirPodsViewModel(
     }
 
     fun startHeadTracking() {
-        service.startHeadTracking()
+        if (::service.isInitialized) service.startHeadTracking()
         _uiState.update { it.copy(headTrackingActive = true) }
     }
 
     fun stopHeadTracking() {
-        service.stopHeadTracking()
+        if (::service.isInitialized) service.stopHeadTracking()
         _uiState.update { it.copy(headTrackingActive = false) }
     }
 

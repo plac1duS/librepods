@@ -85,6 +85,7 @@ class GestureDetector(
 
     private val minConfidenceThreshold = 0.7
 
+    @Volatile
     private var isRunning = false
     private var detectionJob: Job? = null
     private var gestureDetectedCallback: ((Boolean) -> Unit)? = null
@@ -97,19 +98,17 @@ class GestureDetector(
         while (verticalAvgBuffer.size < 3) verticalAvgBuffer.add(0.0)
     }
 
-fun startDetection(doNotStop: Boolean = false, onGestureDetected: (Boolean) -> Unit) {
-        if (isRunning) return
+    fun startDetection(onGestureDetected: (Boolean) -> Unit): Boolean {
+        if (isRunning) return false
 
         Log.d(TAG, "Starting gesture detection...")
-        isRunning = true
         gestureDetectedCallback = onGestureDetected
-
-        Log.d(TAG, "started: ${airPodsService.startHeadTracking()}")
-
         clearData()
 
         prevHorizontal = 0.0
         prevVertical = 0.0
+        isRunning = true
+        airPodsService.setGestureTracking(true)
 
         detectionJob = CoroutineScope(Dispatchers.Default).launch {
             while (isRunning) {
@@ -121,20 +120,23 @@ fun startDetection(doNotStop: Boolean = false, onGestureDetected: (Boolean) -> U
                         audio.playConfirmation(gesture)
 
                         gestureDetectedCallback?.invoke(gesture)
-                        stopDetection(doNotStop)
+                        stopDetection(onGestureDetected)
                     }
                     break
                 }
             }
         }
+        return true
     }
-    fun stopDetection(doNotStop: Boolean = false) {
+
+    fun stopDetection(expectedCallback: ((Boolean) -> Unit)? = null) {
         if (!isRunning) return
+        if (expectedCallback != null && gestureDetectedCallback !== expectedCallback) return
 
         Log.d(TAG, "Stopping gesture detection")
         isRunning = false
 
-        if (!doNotStop) airPodsService.stopHeadTracking()
+        airPodsService.setGestureTracking(false)
 
         detectionJob?.cancel()
         detectionJob = null

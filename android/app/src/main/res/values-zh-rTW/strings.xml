@@ -17,6 +17,13 @@
     <string name="heart_rate_off">關閉</string>
     <string name="heart_rate_measuring">正在測量…</string>
     <string name="heart_rate_live">即時心率</string>
+    <string name="heart_rate_failed">未測得心率，請檢查耳機連線和配戴情況後再試一次。</string>
+    <string name="heart_rate_address_needed">心率連線失敗，請在應用程式設定中填入本機藍牙位址後再試一次。</string>
+    <string name="local_bluetooth_address">本機藍牙位址</string>
+    <string name="local_bluetooth_address_missing">選填。無法開始測量心率時，可手動填寫。</string>
+    <string name="local_bluetooth_address_saved">已儲存，點按即可查看或修改。</string>
+    <string name="local_bluetooth_address_help">請在手機系統設定的「狀態資訊」中查看本機藍牙位址。請勿填入 Wi-Fi 或耳機位址。留白並點按「確定」即可清除。</string>
+    <string name="local_bluetooth_address_invalid">請輸入手機的藍牙位址，共 12 位十六進位字元。</string>
     <string name="noise_control">聽覺模式</string>
     <string name="off">關閉</string>
     <string name="transparency">通透模式</string>

@@ -170,6 +170,56 @@ class AirPodsHeartRateProtocolTest {
     }
 
     @Test
+    fun timeoutsWhileFittingEarbudsDoNotPermanentlySelectLegacyService() {
+        val protocol = AirPodsHeartRateProtocol()
+        assertEquals(20, protocol.prepareSamplingSession().serviceId)
+        protocol.advanceFallbackAfterFirstSampleTimeout()
+        assertEquals(19, protocol.prepareSamplingSession().serviceId)
+        protocol.advanceFallbackAfterFirstSampleTimeout()
+        assertEquals(20, protocol.prepareSamplingSession().serviceId)
+        assertEquals(76, protocol.route(heartRateFrame(bpm = 76, sequence = 42)).samples.single().bpm)
+    }
+
+    @Test
+    fun newRequestResetsUnconfirmedFallbackButKeepsValidatedLegacyService() {
+        val protocol = AirPodsHeartRateProtocol()
+        protocol.prepareSamplingSession()
+        protocol.advanceFallbackAfterFirstSampleTimeout()
+        assertEquals(19, protocol.prepareSamplingSession().serviceId)
+        assertEquals(20, protocol.prepareSamplingSession(newRequest = true).serviceId)
+        protocol.advanceFallbackAfterFirstSampleTimeout()
+        protocol.prepareSamplingSession()
+        protocol.route(heartRateFrame(bpm = 71, sequence = 7, service = 19))
+
+        val next = protocol.prepareSamplingSession(newRequest = true)
+        assertEquals(19, next.serviceId)
+        assertEquals(HeartRateServiceResolution.Source.VALIDATED_SAMPLE, next.source)
+    }
+
+    @Test
+    fun lateHostLibMetadataRulesOutOnlyTheIncompatibleFallback() {
+        val protocol = AirPodsHeartRateProtocol()
+        protocol.prepareSamplingSession()
+        protocol.advanceFallbackAfterFirstSampleTimeout()
+        assertEquals(19, protocol.prepareSamplingSession().serviceId)
+        protocol.route(serviceMetadataFrame(19, "HostLibHID"))
+
+        assertEquals(20, protocol.refreshPreparedServiceResolution().serviceId)
+        assertEquals(20, protocol.advanceFallbackAfterFirstSampleTimeout().serviceId)
+    }
+
+    @Test
+    fun preparingMeasurementDoesNotDiscardPartialMotionFrame() {
+        val protocol = AirPodsHeartRateProtocol()
+        val motion = sensorFrame(service = 16, payload = byteArrayOf(1, 2, 3))
+        protocol.route(motion.copyOfRange(0, 9))
+        protocol.prepareSamplingSession(newRequest = true)
+
+        val result = protocol.route(motion.copyOfRange(9, motion.size))
+        assertArrayEquals(motion, result.passthroughPackets.single())
+    }
+
+    @Test
     fun metadataChangeDoesNotRedirectStopForActiveSession() {
         val protocol = AirPodsHeartRateProtocol()
         protocol.prepareSamplingSession()

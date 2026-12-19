@@ -20,9 +20,12 @@ import java.util.concurrent.TimeUnit
 
 /** Streams decoded AirPods poses to the root UHID helper. */
 class RootHeadTrackerBridge {
+    @Volatile
     private var process: Process? = null
     private var writer: BufferedWriter? = null
     private var macAddress: String? = null
+
+    fun isRunning(): Boolean = process?.isAlive == true
 
     @Synchronized
     fun start(mac: String): Boolean {

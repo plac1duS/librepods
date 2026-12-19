@@ -233,13 +233,18 @@ class AACPManager {
         )
     }
 
-    var controlCommandStatusList: MutableList<ControlCommandStatus> =
-        mutableListOf<ControlCommandStatus>()
+    @Volatile
+    var controlCommandStatusList: List<ControlCommandStatus> = emptyList()
+        private set
     var controlCommandListeners: MutableMap<ControlCommandIdentifiers, MutableList<ControlCommandListener>> =
         mutableMapOf()
 
-    var owns: Boolean = false
-        private set
+    // No report yet is distinct from an explicit revocation by the earbuds.
+    val confirmedOwnership: Boolean?
+        get() = getControlCommandStatus(ControlCommandIdentifiers.OWNS_CONNECTION)?.let {
+            it.value.firstOrNull() == 0x01.toByte()
+        }
+    val owns: Boolean get() = confirmedOwnership == true
 
     var oldConnectedDevices: List<ConnectedDevice> = listOf()
         private set
@@ -254,6 +259,7 @@ class AACPManager {
 
     fun clearHeartRateAudioRoute() = heartRateAudioRouteEvidence.clear()
 
+    @Volatile
     var audioSource: AudioSource? = null
         private set
 
@@ -275,7 +281,7 @@ class AACPManager {
         return controlCommandStatusList.find { it.identifier == identifier }
     }
 
-    private fun setControlCommandStatusValue(
+    internal fun setControlCommandStatusValue(
         identifier: ControlCommandIdentifiers,
         value: ByteArray,
         confirmedByAirPods: Boolean = false
@@ -284,18 +290,17 @@ class AACPManager {
             Log.d(TAG, "Waiting for AirPods to confirm ownership=$value")
             return
         }
-        val existingStatus = getControlCommandStatus(identifier)
-        if (existingStatus?.value.contentEquals(value)) {
-            controlCommandStatusList.remove(existingStatus)
+        // A changed value must replace the old one too. Publish one snapshot so
+        // readers cannot observe a temporary gap between removal and insertion.
+        synchronized(this) {
+            controlCommandStatusList = controlCommandStatusList.filterNot { it.identifier == identifier } +
+                ControlCommandStatus(identifier, value)
+            if (identifier == ControlCommandIdentifiers.OWNS_CONNECTION && !owns) {
+                clearHeartRateAudioRoute()
+            }
         }
         controlCommandListeners[identifier]?.forEach { listener ->
             listener.onControlCommandReceived(ControlCommand(identifier.value, value))
-        }
-        controlCommandStatusList.add(ControlCommandStatus(identifier, value))
-
-        if (identifier == ControlCommandIdentifiers.OWNS_CONNECTION) {
-            owns = value.isNotEmpty() && value[0] == 0x01.toByte()
-            if (!owns) clearHeartRateAudioRoute()
         }
     }
 
@@ -398,8 +403,8 @@ class AACPManager {
     fun createHeartRateStartPackets(): List<ByteArray> =
         heartRateProtocol.createStartPackets()
 
-    fun prepareHeartRateSamplingSession(): HeartRateServiceResolution =
-        heartRateProtocol.prepareSamplingSession()
+    fun prepareHeartRateSamplingSession(newRequest: Boolean): HeartRateServiceResolution =
+        heartRateProtocol.prepareSamplingSession(newRequest)
 
     fun currentHeartRateServiceResolution(): HeartRateServiceResolution =
         heartRateProtocol.currentServiceResolution()
@@ -1426,9 +1431,8 @@ class AACPManager {
         Log.d(TAG, "Disconnected, clearing state")
         heartRateProtocol.reset()
         clearHeartRateAudioRoute()
-        controlCommandStatusList.clear()
+        synchronized(this) { controlCommandStatusList = emptyList() }
         controlCommandListeners.clear()
-        owns = false
         oldConnectedDevices = listOf()
         connectedDevices = listOf()
         audioSource = null

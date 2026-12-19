@@ -11,6 +11,8 @@ plugins {
 }
 
 val localPropsFile = rootProject.file("local.properties")
+// Opt in only for device testing alongside a differently signed installation.
+val sideBySide = providers.gradleProperty("sideBySide").orNull == "true"
 val props = Properties().apply {
     if (localPropsFile.exists()) {
         load(localPropsFile.inputStream())
@@ -48,6 +50,8 @@ android {
 
     defaultConfig {
         applicationId = "me.kavishdevar.librepods"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
+        manifestPlaceholders["announcementLabel"] = "@string/notification_announcement_service"
         targetSdk = 37
         versionCode = 82
         versionName = appVersionName
@@ -72,6 +76,11 @@ android {
             }
         }
         debug {
+            if (sideBySide) {
+                applicationIdSuffix = ".pro3test"
+                manifestPlaceholders["appLabel"] = "LibrePods Pro 3 测试版"
+                manifestPlaceholders["announcementLabel"] = "LibrePods Pro 3 测试版 · 通知播报"
+            }
             if (releaseSigningAvailable) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -217,7 +226,11 @@ fun registerRootModuleZipTask(
     flavor: String,
     buildType: String
 ) = tasks.register<Zip>(name) {
-
+    // The privileged permission allowlist and APK path belong to the regular package only.
+    if (sideBySide && buildType == "debug") {
+        doFirst { error("Remove -PsideBySide=true to build the LibrePods root module.") }
+        return@register
+    }
     val variantTask = "assemble${cap(flavor)}${cap(buildType)}"
     dependsOn(variantTask, buildHeadTrackerHelper)
 
